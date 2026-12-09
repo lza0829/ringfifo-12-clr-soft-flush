@@ -1,0 +1,3 @@
+#!/bin/sh
+export LD_LIBRARY_PATH=/tmp/eda/root/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}
+exec /tmp/eda/root/usr/bin/iverilog -B/tmp/eda/root/usr/lib/x86_64-linux-gnu/ivl/ "$@"

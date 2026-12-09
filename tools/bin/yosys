@@ -1,0 +1,5 @@
+#!/bin/sh
+# yosys 的 ABC 等子进程按 PATH 查找，需把解包 bin 目录一并加入
+export PATH=/tmp/eda/root/usr/bin:$PATH
+export LD_LIBRARY_PATH=/tmp/eda/root/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}
+exec /tmp/eda/root/usr/bin/yosys "$@"

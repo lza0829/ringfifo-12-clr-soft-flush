@@ -112,6 +112,12 @@ def wave():
     return ws.wave_view()
 
 
+@app.get("/api/soft-flush")
+def soft_flush():
+    # 两条核账路径共用同一份仿真节拍：从水位牌/波迹起手与从导出起手都能核到归零
+    return ws.soft_flush_view()
+
+
 @app.post("/api/sim/run")
 def sim_run():
     sim = ws.run_sim()
@@ -174,14 +180,21 @@ def export_summary():
     gates = _gates({})
     sim = ws._last_sim or {}
     synth = ws._last_synth or {}
+    sf = ws.soft_flush_view()
+    stamp = time.strftime('%Y-%m-%d %H:%M:%S')
     lines = [
         "环队 · 队况摘要",
-        f"时间：{time.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"时间：{stamp}",
         f"仿真：{'通过' if sim.get('通过') else '未过'} · 失败 {sim.get('失败条数')}",
         f"末态水位：{sim.get('末态水位')} · 满：{sim.get('末态满')} · 空：{sim.get('末态空')}",
         f"综合：{'通过' if synth.get('通过') else '未过'} · 锁存告警 {synth.get('锁存告警')}",
-        "门闩：",
+        "软清空（12-clr-soft-flush）：",
+        f"- 整项结论：{'归零可核' if sf['核对通过'] else '未过'}",
+        f"- 软清脉冲拍：{sf['软清脉冲拍']} · 绿态归零首拍：{sf['绿态首拍']} · 红态脏读首拍：{sf['红态首拍']}（时间戳可分）",
     ]
+    for c in sf["明细"]:
+        lines.append(f"- {c['项']}：{'过' if c['通过'] else '未过'} · {c['说明']}")
+    lines.append("门闩：")
     for name, g in gates.items():
         lines.append(f"- {name}：{'过' if g['通过'] else '未过'} · {g['说明']}")
     lines.append("实例：")
@@ -192,5 +205,7 @@ def export_summary():
         "标题": "队况摘要",
         "正文": text,
         "行": [{"内容": ln} for ln in lines],
-        "整包通过": all(g["通过"] for g in gates.values()),
+        "软清": sf,
+        "时间戳": stamp,
+        "整包通过": all(g["通过"] for g in gates.values()) and sf["核对通过"],
     }

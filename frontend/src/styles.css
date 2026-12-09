@@ -387,3 +387,32 @@ body {
   .twin { grid-template-columns: 1fr; }
   .meter-row { grid-template-columns: 1fr; }
 }
+
+/* 12-clr-soft-flush 软清卡片与红/绿态 */
+.softflush-card {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #3a4658;
+  border-radius: 10px;
+  background: #141a23;
+}
+.softflush-card .sf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+.softflush-card .sf-head h3 { margin: 0; font-size: 1.02rem; color: #f4efe7; }
+.rg-row { display: flex; gap: 0.6rem; margin: 0.7rem 0; flex-wrap: wrap; }
+.rg-chip {
+  padding: 0.32rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+.rg-chip.green { color: #9fd4b8; border-color: #3d7a62; background: rgba(61, 122, 98, 0.16); }
+.rg-chip.red   { color: #e6a3a3; border-color: #7a4040; background: rgba(122, 64, 64, 0.16); }
+.rg-chip.dim   { opacity: 0.45; }
+tr.row-green td { background: rgba(61, 122, 98, 0.14); }
+tr.row-red   td { background: rgba(122, 64, 64, 0.16); }

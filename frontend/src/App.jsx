@@ -31,6 +31,56 @@ function LevelGauge({ level, depth = 32 }) {
   )
 }
 
+function SoftFlushCard({ sf, level }) {
+  return (
+    <div className="softflush-card">
+      <div className="sf-head">
+        <h3>软清空（soft flush）</h3>
+        <Badge ok={!!sf?.核对通过} text={sf?.核对通过 ? '归零可核' : '未过/未跑'} />
+      </div>
+      <div className="meter-row">
+        <div className="meter">
+          <span className="k">软清脉冲拍</span>
+          <span className="v">{sf?.软清脉冲拍 ?? level?.软清脉冲拍 ?? '-'}</span>
+        </div>
+        <div className="meter">
+          <span className="k">脉冲拍水位</span>
+          <span className="v ok">{level?.软清拍水位 ?? '-'}</span>
+        </div>
+        <div className="meter">
+          <span className="k">空 / 满</span>
+          <span className="v">{level ? `${level.软清拍空 ?? '-'} / ${level.软清拍满 ?? '-'}` : '-'}</span>
+        </div>
+      </div>
+      <div className="rg-row">
+        <span className={`rg-chip green ${sf?.绿态首拍 == null ? 'dim' : ''}`}>
+          绿态归零 · 拍 {sf?.绿态首拍 ?? level?.绿态首拍 ?? '-'}
+        </span>
+        <span className={`rg-chip red ${sf?.红态首拍 == null ? 'dim' : ''}`}>
+          红态脏读 · 拍 {sf?.红态首拍 ?? level?.红态首拍 ?? '-'}
+        </span>
+      </div>
+      <p className="note">
+        软清只在时钟沿归位指针、不拉整片异步复位；存储体保留，故清后首读仍是脏数（红态），
+        而水位同拍归零、空真满假（绿态）。两态时间戳可分。
+      </p>
+      {sf?.明细?.length > 0 && (
+        <table className="plain-table">
+          <tbody>
+            {sf.明细.map((c) => (
+              <tr key={c.项}>
+                <td><Badge ok={!!c.通过} text={c.通过 ? '过' : '未过'} /></td>
+                <td>{c.项}</td>
+                <td className="note">{c.说明}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
 export default function App() {
   const [tab, setTab] = useState('队册廊')
   const [busy, setBusy] = useState(false)
@@ -44,6 +94,7 @@ export default function App() {
   const [drills, setDrills] = useState([])
   const [drillRows, setDrillRows] = useState([])
   const [exportText, setExportText] = useState('')
+  const [softFlush, setSoftFlush] = useState(null)
 
   const depthHint = useMemo(() => {
     const last = (wave?.节拍 || []).slice(-1)[0]
@@ -67,8 +118,12 @@ export default function App() {
         if (name === '水位牌' || name === '入队席' || name === '出队席') {
           setLevel(await api('/api/level'))
           setWave(await api('/api/wave'))
+          setSoftFlush(await api('/api/soft-flush'))
         }
-        if (name === '波迹屏') setWave(await api('/api/wave'))
+        if (name === '波迹屏') {
+          setWave(await api('/api/wave'))
+          setSoftFlush(await api('/api/soft-flush'))
+        }
         if (name === '综合哨') {
           const r = await api('/api/limits')
           setLimits(r.门槛)
@@ -108,6 +163,10 @@ export default function App() {
       })
       setWave({ 节拍: r.仿真?.节拍 || [], 摘要: r.仿真?.日志摘要, 通过: r.仿真?.通过 })
       setLimits(r.门槛)
+      // 与水位牌同轮拉软清结论，保证接口软清结果与页面归零显示一致
+      const [lv, sf] = await Promise.all([api('/api/level'), api('/api/soft-flush')])
+      setLevel(lv)
+      setSoftFlush(sf)
       setFlash(r.仿真?.通过 ? `仿真通过 · ${r.仿真?.耗时毫秒} ms` : `仿真未过 · ${r.仿真?.日志摘要}`)
       await refreshStatus()
     } catch (e) {
@@ -174,6 +233,7 @@ export default function App() {
     try {
       const r = await api('/api/export/summary')
       setExportText(r.正文 || '')
+      if (r.软清) setSoftFlush(r.软清)
       setFlash(r.整包通过 ? '摘要已导出 · 门闩全过' : '摘要已导出 · 仍有门未过')
     } catch (e) {
       setFlash(String(e.message || e))
@@ -295,6 +355,7 @@ export default function App() {
                   {tab === '出队席' && '对照波迹屏里读使能=是的节拍，核对水位是否按出队下降。'}
                   {tab === '水位牌' && (level?.说明 || '尚未跑仿真时，打开本面会自动取水位。')}
                 </p>
+                {tab === '水位牌' && <SoftFlushCard sf={softFlush} level={level} />}
               </div>
             </div>
           )}
@@ -302,12 +363,17 @@ export default function App() {
           {tab === '波迹屏' && (
             <>
               <p className="note">{wave?.摘要}</p>
+              <SoftFlushCard sf={softFlush} level={level} />
               <div className="wave-board">
                 <table>
                   <thead>
                     <tr>
                       <th>节拍</th>
                       <th>深度档</th>
+                      <th>硬复位</th>
+                      <th>软清</th>
+                      <th>段标</th>
+                      <th>态</th>
                       <th>写</th>
                       <th>写数据</th>
                       <th>读</th>
@@ -319,9 +385,16 @@ export default function App() {
                   </thead>
                   <tbody>
                     {(wave?.节拍 || []).slice(-60).map((r) => (
-                      <tr key={`${r.节拍}-${r.深度档}-${r.写数据}-${r.读数据}`}>
+                      <tr
+                        key={`${r.节拍}-${r.深度档}-${r.写数据}-${r.读数据}`}
+                        className={r.态色 === 'RED' ? 'row-red' : r.态色 === 'GRN' ? 'row-green' : ''}
+                      >
                         <td>{r.节拍}</td>
                         <td>{r.深度档}</td>
+                        <td>{r.硬复位 ?? '-'}</td>
+                        <td>{r.软清脉冲 ?? '-'}</td>
+                        <td>{r.段标 ?? '-'}</td>
+                        <td>{r.态色 ?? '-'}</td>
                         <td>{r.写使能}</td>
                         <td>{r.写数据}</td>
                         <td>{r.读使能}</td>
@@ -332,7 +405,7 @@ export default function App() {
                       </tr>
                     ))}
                     {!(wave?.节拍 || []).length && (
-                      <tr><td colSpan={9}>尚未跑仿真，或节拍为空。</td></tr>
+                      <tr><td colSpan={13}>尚未跑仿真，或节拍为空。</td></tr>
                     )}
                   </tbody>
                 </table>

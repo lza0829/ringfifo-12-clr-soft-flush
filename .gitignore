@@ -9,3 +9,4 @@ data-smoke/
 data-live/
 *.log
 .DS_Store
+dist/
